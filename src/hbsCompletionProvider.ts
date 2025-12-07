@@ -11,18 +11,61 @@ export class HbsCompletionProvider implements vscode.CompletionItemProvider {
         token: vscode.CancellationToken,
         context: vscode.CompletionContext
     ): Promise<vscode.CompletionItem[]> {
-        const types = await this.typeProvider.getTypeDefinitions();
+        const lineText = document.lineAt(position.line).text;
+        const textBeforeCursor = lineText.substring(0, position.character);
+        
+        // Get types for the current .hbs file
+        const types = await this.typeProvider.getTypeDefinitions(document.uri.fsPath);
+        
+        // Check if we're inside a handlebars expression and looking for properties
+        const propertyMatch = textBeforeCursor.match(/{{\s*(\w+)\.(\w*)$/);
+        if (propertyMatch) {
+            const typeName = propertyMatch[1];
+            const partialProperty = propertyMatch[2];
+            return this.getPropertyCompletions(typeName, partialProperty, types);
+        }
+        
+        // Check if we're at the start of a handlebars expression
+        const typeMatch = textBeforeCursor.match(/{{\s*(\w*)$/);
+        if (typeMatch) {
+            return this.getTypeCompletions(typeMatch[1], types);
+        }
+
+        return [];
+    }
+
+    private getTypeCompletions(partialType: string, types: TypeDefinition[]): vscode.CompletionItem[] {
         const items: vscode.CompletionItem[] = [];
 
         for (const type of types) {
-            const item = new vscode.CompletionItem(type.name, this.getCompletionKind(type.kind));
-            item.detail = `${type.kind} from ${path.basename(type.filePath || '')}`;
-            item.documentation = this.getDocumentation(type);
-            
-            // Insert as Handlebars variable
-            item.insertText = `{{${type.name}}}`;
-            
-            items.push(item);
+            if (type.name.toLowerCase().startsWith(partialType.toLowerCase())) {
+                const item = new vscode.CompletionItem(type.name, this.getCompletionKind(type.kind));
+                item.detail = `${type.kind} from ${path.basename(type.filePath || '')}`;
+                item.documentation = this.getDocumentation(type);
+                item.insertText = type.name;
+                items.push(item);
+            }
+        }
+
+        return items;
+    }
+
+    private getPropertyCompletions(typeName: string, partialProperty: string, types: TypeDefinition[]): vscode.CompletionItem[] {
+        const type = types.find(t => t.name === typeName);
+        
+        if (!type || !type.properties) {
+            return [];
+        }
+
+        const items: vscode.CompletionItem[] = [];
+
+        for (const property of type.properties) {
+            if (property.toLowerCase().startsWith(partialProperty.toLowerCase())) {
+                const item = new vscode.CompletionItem(property, vscode.CompletionItemKind.Property);
+                item.detail = `Property of ${typeName}`;
+                item.insertText = property;
+                items.push(item);
+            }
         }
 
         return items;

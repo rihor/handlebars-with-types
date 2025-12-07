@@ -14,19 +14,29 @@ export class TypeDefinitionProvider {
     private typeCache: Map<string, TypeDefinition[]> = new Map();
     private lastModified: Map<string, number> = new Map();
 
-    async getTypeDefinitions(workspaceFolder?: string): Promise<TypeDefinition[]> {
-        const folders = workspaceFolder 
-            ? [workspaceFolder] 
-            : vscode.workspace.workspaceFolders?.map(f => f.uri.fsPath) || [];
-
-        const allTypes: TypeDefinition[] = [];
-
-        for (const folder of folders) {
-            const types = await this.scanFolderForTypes(folder);
-            allTypes.push(...types);
+    async getTypeDefinitions(hbsFilePath?: string): Promise<TypeDefinition[]> {
+        if (!hbsFilePath) {
+            return [];
         }
 
-        return allTypes;
+        const dtsFilePath = this.findCorrespondingDtsFile(hbsFilePath);
+        if (!dtsFilePath) {
+            return [];
+        }
+
+        return await this.parseDtsFile(dtsFilePath);
+    }
+
+    private findCorrespondingDtsFile(hbsFilePath: string): string | null {
+        const dir = path.dirname(hbsFilePath);
+        const baseName = path.basename(hbsFilePath, '.hbs');
+        const dtsPath = path.join(dir, `${baseName}.d.ts`);
+        
+        if (fs.existsSync(dtsPath)) {
+            return dtsPath;
+        }
+        
+        return null;
     }
 
     private async scanFolderForTypes(folderPath: string): Promise<TypeDefinition[]> {
@@ -74,38 +84,60 @@ export class TypeDefinitionProvider {
         const content = fs.readFileSync(filePath, 'utf8');
         const types: TypeDefinition[] = [];
 
-        // Simple regex-based parsing for demonstration
-        // In production, you'd use TypeScript Compiler API
-        const interfaceRegex = /(?:export\s+)?(?:interface|type)\s+(\w+)/g;
-        const classRegex = /(?:export\s+)?class\s+(\w+)/g;
-        const enumRegex = /(?:export\s+)?enum\s+(\w+)/g;
+        // Enhanced regex-based parsing to extract properties
+        const interfaceRegex = /(?:export\s+)?interface\s+(\w+)\s*{([^}]*)}/g;
+        const typeRegex = /(?:export\s+)?type\s+(\w+)\s*=\s*{([^}]*)}/g;
+        const classRegex = /(?:export\s+)?class\s+(\w+)\s*{([^}]*)}/g;
+        const enumRegex = /(?:export\s+)?enum\s+(\w+)\s*{([^}]*)}/g;
         const functionRegex = /(?:export\s+)?(?:function|const)\s+(\w+)\s*[:=]/g;
 
         let match;
+        
+        // Parse interfaces with properties
         while ((match = interfaceRegex.exec(content)) !== null) {
+            const properties = this.extractProperties(match[2]);
             types.push({
                 name: match[1],
                 kind: 'interface',
+                properties,
                 filePath
             });
         }
 
+        // Parse type aliases with object properties
+        while ((match = typeRegex.exec(content)) !== null) {
+            const properties = this.extractProperties(match[2]);
+            types.push({
+                name: match[1],
+                kind: 'type',
+                properties,
+                filePath
+            });
+        }
+
+        // Parse classes with properties
         while ((match = classRegex.exec(content)) !== null) {
+            const properties = this.extractProperties(match[2]);
             types.push({
                 name: match[1],
                 kind: 'class',
+                properties,
                 filePath
             });
         }
 
+        // Parse enums
         while ((match = enumRegex.exec(content)) !== null) {
+            const enumValues = this.extractEnumValues(match[2]);
             types.push({
                 name: match[1],
                 kind: 'enum',
+                properties: enumValues,
                 filePath
             });
         }
 
+        // Parse functions
         while ((match = functionRegex.exec(content)) !== null) {
             types.push({
                 name: match[1],
@@ -118,6 +150,32 @@ export class TypeDefinitionProvider {
         this.lastModified.set(filePath, stat.mtimeMs);
         
         return types;
+    }
+
+    private extractProperties(body: string): string[] {
+        const properties: string[] = [];
+        // Match property names at the start of a line or after whitespace/semicolon
+        // More precise regex to avoid matching type names
+        const propertyRegex = /^\s*(\w+)\s*:/gm;
+        
+        let match;
+        while ((match = propertyRegex.exec(body)) !== null) {
+            properties.push(match[1]);
+        }
+        
+        return properties;
+    }
+
+    private extractEnumValues(body: string): string[] {
+        const values: string[] = [];
+        const valueRegex = /(\w+)\s*[=,]/g;
+        
+        let match;
+        while ((match = valueRegex.exec(body)) !== null) {
+            values.push(match[1]);
+        }
+        
+        return values;
     }
 
     clearCache(): void {
