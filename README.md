@@ -1,31 +1,84 @@
-# VS Code Extension Boilerplate with Bun
+# Typed Handlebars
 
-A minimal VS Code extension boilerplate using Bun as the package manager.
+A VS Code extension that provides TypeScript autocomplete for Handlebars templates based on corresponding `.d.ts` files.
 
-## Setup
+## Features
 
-1. Install dependencies:
-   ```bash
-   bun install
-   ```
+- **File-specific type loading** - `template.hbs` automatically loads types from `template.d.ts`
+- **Intelligent autocomplete** - Complete support for interfaces, types, classes, and enums
+- **Property completion** - Type `{{User.` to see all available properties
+- **Type-aware suggestions** - Different icons for interfaces, classes, enums, and functions
 
-2. Compile TypeScript:
-   ```bash
-   bun run compile
-   ```
+## How It Works
 
-3. Run in development:
-   - Open this folder in VS Code
-   - Press F5 to launch a new Extension Development Host window
-   - Run the "Hello World" command from the Command Palette (Ctrl+Shift+P)
+The extension matches Handlebars template files with their corresponding TypeScript declaration files:
 
-## Scripts
+```
+cpc.hbs    ←→    cpc.d.ts
+user.hbs   ←→    user.d.ts
+admin.hbs  ←→    admin.d.ts
+```
 
-- `bun run compile` - Compile TypeScript to JavaScript
-- `bun run watch` - Watch for changes and compile automatically
+## Usage
 
-## Structure
+1. **Create a `.d.ts` file** with your type definitions:
 
-- `src/extension.ts` - Main extension entry point
-- `out/` - Compiled JavaScript output
-- `package.json` - Extension manifest and dependencies
+```typescript
+// user.d.ts
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export type Status = 'active' | 'inactive';
+```
+
+2. **Create a matching `.hbs` file** with the same name:
+
+```handlebars
+{{!-- user.hbs --}}
+<div>
+  <h1>{{User.name}}</h1>
+  <p>ID: {{User.id}}</p>
+  <p>Email: {{User.email}}</p>
+  <p>Status: {{Status}}</p>
+</div>
+```
+
+3. **Start typing** in your `.hbs` file:
+   - Type `{{` to see available types
+   - Type `{{User.` to see User properties
+
+## Supported TypeScript Features
+
+- ✅ Interfaces and their properties
+- ✅ Type aliases with object properties  
+- ✅ Classes and their properties
+- ✅ Enums and their values
+- ✅ Function declarations
+
+## Installation
+
+Search for **"Typed Handlebars"** in the VS Code Extensions marketplace or install via command:
+
+```bash
+code --install-extension @monest/typed-handlebars
+```
+
+## Development
+
+```bash
+# Install dependencies
+bun install
+
+# Compile TypeScript
+bun run compile
+
+# Package for publishing
+bun run package
+```
+
+## License
+
+MIT
